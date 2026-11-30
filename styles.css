@@ -333,7 +333,8 @@ h1, h2, h3, h4, h5, h6 {
   transition: all 0.2s ease;
 }
 
-.toc-link.is-active {
+.toc-link.is-active,
+.toc-link[aria-current="true"] {
   color: #00f0ff !important;
   font-weight: 700 !important;
   background: rgba(0, 240, 255, 0.1);

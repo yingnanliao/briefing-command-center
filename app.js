@@ -199,7 +199,7 @@ function setupEventListeners() {
       const bar = document.getElementById('reader-progress-bar');
       if (bar) bar.style.width = `${progress}%`;
 
-      // TOC Scroll-Spy 高亮聯動
+      // TOC Scroll-Spy 高亮聯動 (符合 Modern Web Guidance 1.0 - scrollspy 規範)
       const headings = document.querySelectorAll('#reader-content h1, #reader-content h2, #reader-content h3');
       let currentActiveId = '';
       headings.forEach(h => {
@@ -208,15 +208,15 @@ function setupEventListeners() {
           currentActiveId = h.id;
         }
       });
-      if (currentActiveId) {
-        document.querySelectorAll('#reader-toc a').forEach(a => {
-          if (a.getAttribute('href') === `#${currentActiveId}`) {
-            a.classList.add('is-active');
-          } else {
-            a.classList.remove('is-active');
-          }
-        });
-      }
+      document.querySelectorAll('#reader-toc a').forEach(a => {
+        if (currentActiveId && a.getAttribute('href') === `#${currentActiveId}`) {
+          a.classList.add('is-active');
+          a.setAttribute('aria-current', 'true');
+        } else {
+          a.classList.remove('is-active');
+          a.removeAttribute('aria-current');
+        }
+      });
     });
   }
 }
@@ -566,7 +566,7 @@ function renderReaderContent(ch, edition) {
     breaks: true
   });
   
-  contentEl.innerHTML = DOMPurify.sanitize(marked.parse(cleanMarkdown));
+  safeSetHTML(contentEl, marked.parse(cleanMarkdown));
 
   // 綁定 Wiki Links 點擊下鑽事件
   bindWikiLinkHandlers(contentEl);
@@ -688,7 +688,7 @@ function renderLinkedDocView(doc, docKey) {
     breaks: true
   });
   
-  contentEl.innerHTML = DOMPurify.sanitize(marked.parse(cleanMarkdown));
+  safeSetHTML(contentEl, marked.parse(cleanMarkdown));
 
   // 綁定 Wiki Links 點擊下鑽事件
   bindWikiLinkHandlers(contentEl);
@@ -715,7 +715,7 @@ function updateReaderBreadcrumb(currentDocTitle) {
   
   if (readerHistoryStack.length === 0 || !currentDocTitle) {
     breadcrumbEl.classList.add('hidden');
-    breadcrumbEl.innerHTML = '';
+    breadcrumbEl.replaceChildren();
     return;
   }
   
@@ -794,17 +794,22 @@ function showTacticalToast(message) {
 
 function buildTableOfContents(contentEl) {
   const tocEl = document.getElementById('reader-toc');
-  tocEl.innerHTML = '';
+  if (!tocEl) return;
+  tocEl.replaceChildren();
   
   const headers = contentEl.querySelectorAll('h1, h2, h3');
   if (!headers || headers.length === 0) {
-    tocEl.innerHTML = '<span class="text-slate-600">無章節標題</span>';
+    const emptySpan = document.createElement('span');
+    emptySpan.className = 'text-slate-600';
+    emptySpan.textContent = '無章節標題';
+    tocEl.replaceChildren(emptySpan);
     return;
   }
 
   headers.forEach((h, idx) => {
     const id = `toc-heading-${idx}`;
     h.id = id;
+    h.setAttribute('tabindex', '-1');
     const text = h.innerText.replace(/^[#\s]+/, '').trim();
     const tag = h.tagName.toLowerCase();
     
@@ -819,6 +824,7 @@ function buildTableOfContents(contentEl) {
     a.onclick = (e) => {
       e.preventDefault();
       h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      h.focus({ preventScroll: true });
     };
     tocEl.appendChild(a);
   });
@@ -876,6 +882,18 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
+}
+
+// 現代化安全 HTML 注入（符合 Modern Web Guidance 1.0 - sanitize-untrusted-html）
+function safeSetHTML(element, dirtyHtml) {
+  if (!element) return;
+  if ('setHTML' in Element.prototype) {
+    element.setHTML(dirtyHtml);
+  } else if (typeof DOMPurify !== 'undefined' && DOMPurify.sanitize) {
+    element.innerHTML = DOMPurify.sanitize(dirtyHtml);
+  } else {
+    element.textContent = dirtyHtml;
+  }
 }
 
 // ==================== TACTICAL AUTH & ACCESS CONTROL SYSTEM ====================
