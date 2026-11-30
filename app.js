@@ -9,6 +9,36 @@ let activeChannelIndex = -1;
 let activeChannel = null;
 let activeEdition = null;
 let readerHistoryStack = [];
+let lastFocusedBeforeReader = null;
+let lastCopyAnnouncement = '';
+let tocScrollObserver = null;
+const copyFeedbackTimers = new WeakMap();
+
+// 輔助函式：渲染 Lucide 圖示並將純裝飾 SVG 標記為 aria-hidden (html / accessibility guide)
+function renderIcons() {
+  if (typeof lucide === 'undefined' || !lucide.createIcons) return;
+  lucide.createIcons();
+  document.querySelectorAll('svg.lucide').forEach(svg => {
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+  });
+}
+
+// 輔助函式：安全切換按鈕內的 Lucide 圖示（避免已替換成 <svg> 後再次 createIcons 失效）
+function swapButtonIcon(button, iconName) {
+  if (!button) return;
+  const existing = button.querySelector('svg, i');
+  const nextIcon = document.createElement('i');
+  nextIcon.setAttribute('data-lucide', iconName);
+  nextIcon.setAttribute('aria-hidden', 'true');
+  nextIcon.className = 'w-4 h-4';
+  if (existing) {
+    existing.replaceWith(nextIcon);
+  } else {
+    button.prepend(nextIcon);
+  }
+  renderIcons();
+}
 
 // ==================== 初始化與事件監聽 ====================
 document.addEventListener('DOMContentLoaded', async () => {
@@ -50,7 +80,7 @@ function initClock() {
 
 // 事件監聽綁定
 function setupEventListeners() {
-  // 分類篩選按鈕
+  // 分類篩選按鈕 (同步 aria-pressed 狀態)
   document.getElementById('category-filters').addEventListener('click', (e) => {
     const btn = e.target.closest('.filter-btn');
     if (!btn) return;
@@ -58,24 +88,28 @@ function setupEventListeners() {
     document.querySelectorAll('.filter-btn').forEach(b => {
       b.classList.remove('active', 'bg-cyan-500/20', 'text-cyan-300', 'border-cyan-500/50', 'shadow-sm', 'shadow-cyan-500/20');
       b.classList.add('bg-slate-900/70', 'text-slate-400', 'border-slate-800');
+      b.setAttribute('aria-pressed', 'false');
     });
     
     btn.classList.add('active', 'bg-cyan-500/20', 'text-cyan-300', 'border-cyan-500/50', 'shadow-sm', 'shadow-cyan-500/20');
     btn.classList.remove('bg-slate-900/70', 'text-slate-400', 'border-slate-800');
+    btn.setAttribute('aria-pressed', 'true');
     
     currentCategory = btn.dataset.cat;
     applyFiltersAndRender();
   });
 
-  // 型態切換 (全型態 / 每日晨報 / 產業週報)
+  // 型態切換 (全型態 / 每日晨報 / 產業週報，同步 aria-pressed)
   document.querySelectorAll('.type-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.type-btn').forEach(b => {
         b.classList.remove('text-cyan-400', 'bg-slate-800', 'font-semibold', 'shadow-inner');
         b.classList.add('text-slate-400');
+        b.setAttribute('aria-pressed', 'false');
       });
       btn.classList.add('text-cyan-400', 'bg-slate-800', 'font-semibold', 'shadow-inner');
       btn.classList.remove('text-slate-400');
+      btn.setAttribute('aria-pressed', 'true');
       
       if (btn.id === 'type-all') currentType = 'all';
       else if (btn.id === 'type-daily') currentType = 'daily';
@@ -84,6 +118,25 @@ function setupEventListeners() {
       applyFiltersAndRender();
     });
   });
+
+  // 卡片矩陣事件委派（滑鼠點擊＋鍵盤 Enter / Space 皆可開啟，無 inline onclick）
+  const briefingsGrid = document.getElementById('briefings-grid');
+  if (briefingsGrid) {
+    briefingsGrid.addEventListener('click', (e) => {
+      const card = e.target.closest('.spotlight-card[data-channel-id]');
+      if (card) openReaderByChannelId(card.dataset.channelId);
+    });
+    briefingsGrid.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        const card = e.target.closest('.spotlight-card[data-channel-id]');
+        if (card) {
+          e.preventDefault();
+          openReaderByChannelId(card.dataset.channelId);
+        }
+      }
+    });
+  }
 
   // 搜尋輸入框
   const searchInput = document.getElementById('search-input');
@@ -128,21 +181,14 @@ function setupEventListeners() {
     });
   }
 
-  // 全螢幕切換
+  // 全螢幕切換 (同步 aria-pressed)
   const btnFullscreen = document.getElementById('btn-fullscreen');
   if (btnFullscreen) {
     btnFullscreen.addEventListener('click', () => {
       const panel = document.getElementById('reader-panel');
-      panel.classList.toggle('is-fullscreen');
-      const icon = document.getElementById('fullscreen-icon');
-      if (icon) {
-        if (panel.classList.contains('is-fullscreen')) {
-          icon.setAttribute('data-lucide', 'minimize-2');
-        } else {
-          icon.setAttribute('data-lucide', 'maximize-2');
-        }
-        lucide.createIcons();
-      }
+      const isFull = panel.classList.toggle('is-fullscreen');
+      btnFullscreen.setAttribute('aria-pressed', String(isFull));
+      swapButtonIcon(btnFullscreen, isFull ? 'minimize-2' : 'maximize-2');
     });
   }
 
@@ -162,70 +208,75 @@ function setupEventListeners() {
   document.getElementById('btn-prev-channel').addEventListener('click', navigatePrevChannel);
   document.getElementById('btn-next-channel').addEventListener('click', navigateNextChannel);
 
-  // 複製連結
-  document.getElementById('btn-copy-link').addEventListener('click', () => {
-    if (!activeChannel) return;
-    const url = `${window.location.origin}${window.location.pathname}#${activeChannel.id}`;
-    navigator.clipboard.writeText(url).then(() => {
-      alert('已複製此情報專屬作戰連結至剪貼簿！');
-    });
-  });
+  // 複製連結（符合 Modern Web Guidance copy-button 規範，取代阻塞式 alert）
+  const btnCopyLink = document.getElementById('btn-copy-link');
+  if (btnCopyLink) {
+    btnCopyLink.addEventListener('click', () => copyShareLink(btnCopyLink));
+  }
 
-  // 鍵盤快捷鍵
+  // 鍵盤快捷鍵（尊重 IME 組字與表單控制項焦點，ime-safe-enter-submit）
   document.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     const readerOpen = !document.getElementById('reader-overlay').classList.contains('hidden');
     if (!readerOpen) return;
     
+    const activeTag = document.activeElement ? document.activeElement.tagName : '';
+    const isFormControl = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+
     if (e.key === 'Escape') {
       if (readerHistoryStack.length > 0) {
         navigateBackToParentBriefing();
       } else {
         closeReader();
       }
-    } else if (e.key === 'ArrowLeft') {
+    } else if (!isFormControl && e.key === 'ArrowLeft') {
       navigatePrevChannel();
-    } else if (e.key === 'ArrowRight') {
+    } else if (!isFormControl && e.key === 'ArrowRight') {
       navigateNextChannel();
     }
   });
 
-  // 閱覽器進度條 & TOC 實時章節追蹤 (Scroll-Spy)
+  // 閱覽器進度條 & 原生 scroll-target-group aria-current 同步 (scrollspy guide)
+  const articleScroller = document.getElementById('reader-article-scroll') || document.getElementById('reader-scroll-container');
   const scrollContainer = document.getElementById('reader-scroll-container');
-  if (scrollContainer) {
-    scrollContainer.addEventListener('scroll', () => {
-      const scrollTop = scrollContainer.scrollTop;
-      const scrollHeight = scrollContainer.scrollHeight - scrollContainer.clientHeight;
-      const progress = scrollHeight > 0 ? (scrollTop / scrollHeight) * 100 : 0;
-      const bar = document.getElementById('reader-progress-bar');
-      if (bar) bar.style.width = `${progress}%`;
-
-      // TOC Scroll-Spy 高亮聯動 (符合 Modern Web Guidance 1.0 - scrollspy 規範)
-      const headings = document.querySelectorAll('#reader-content h1, #reader-content h2, #reader-content h3');
-      let currentActiveId = '';
-      headings.forEach(h => {
-        const rect = h.getBoundingClientRect();
-        if (rect.top <= 240) {
-          currentActiveId = h.id;
-        }
-      });
-      document.querySelectorAll('#reader-toc a').forEach(a => {
-        if (currentActiveId && a.getAttribute('href') === `#${currentActiveId}`) {
-          a.classList.add('is-active');
-          a.setAttribute('aria-current', 'true');
-        } else {
-          a.classList.remove('is-active');
-          a.removeAttribute('aria-current');
-        }
-      });
+  const syncProgress = (scroller) => {
+    if (!scroller) return;
+    const scrollTop = scroller.scrollTop;
+    const scrollHeight = scroller.scrollHeight - scroller.clientHeight;
+    const progress = scrollHeight > 0 ? (scrollTop / scrollHeight) * 100 : 0;
+    const bar = document.getElementById('reader-progress-bar');
+    if (bar) bar.style.width = `${progress}%`;
+  };
+  const syncNativeScrollspyAria = () => {
+    if (!(typeof CSS !== 'undefined' && CSS.supports && CSS.supports('scroll-target-group: auto'))) return;
+    const currentLink = document.querySelector('#reader-toc a:target-current');
+    document.querySelectorAll('#reader-toc a').forEach(a => {
+      a.setAttribute('aria-current', a === currentLink ? 'true' : 'false');
     });
-  }
+  };
+  [articleScroller, scrollContainer].forEach(el => {
+    if (!el) return;
+    let rafPending = false;
+    el.addEventListener('scroll', () => {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => {
+        rafPending = false;
+        syncProgress(el);
+      });
+    }, { passive: true });
+    el.addEventListener('scrollend', syncNativeScrollspyAria);
+  });
 }
 
 // ==================== 資料載入 ====================
 async function loadBriefingsData(forceBust = true) {
   try {
     const url = `data/briefings.json?t=${Date.now()}`;
-    const res = await fetch(url);
+    const fetchOpts = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+      ? { signal: AbortSignal.timeout(15000) }
+      : {};
+    const res = await fetch(url, fetchOpts);
     if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
     
     allBriefingsData = await res.json();
@@ -233,7 +284,11 @@ async function loadBriefingsData(forceBust = true) {
     // 更新頂部 HUD 資訊
     const lastSyncEl = document.getElementById('last-sync-time');
     if (lastSyncEl) {
-      lastSyncEl.innerHTML = `<i data-lucide="satellite" class="w-3.5 h-3.5 text-emerald-400"></i> 最後同步: ${allBriefingsData.generated_at} (Taipei)`;
+      const icon = document.createElement('i');
+      icon.setAttribute('data-lucide', 'satellite');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.className = 'w-3.5 h-3.5 text-emerald-400';
+      lastSyncEl.replaceChildren(icon, document.createTextNode(` 最後同步: ${allBriefingsData.generated_at} (Taipei)`));
     }
     
     const countBadge = document.getElementById('channel-count-badge');
@@ -249,12 +304,12 @@ async function loadBriefingsData(forceBust = true) {
     console.error('載入情報資料失敗:', err);
     document.getElementById('briefings-grid').innerHTML = `
       <div class="col-span-full py-16 text-center text-red-400 font-mono">
-        <i data-lucide="alert-triangle" class="w-10 h-10 mx-auto mb-3"></i>
+        <i data-lucide="alert-triangle" aria-hidden="true" class="w-10 h-10 mx-auto mb-3"></i>
         情報檔案讀取失敗，請確認 data/briefings.json 是否已生成。<br>
-        <span class="text-xs text-slate-500 mt-2 block">${err.message}</span>
+        <span class="text-xs text-slate-500 mt-2 block">${escapeHtml(err.message)}</span>
       </div>
     `;
-    lucide.createIcons();
+    renderIcons();
   }
 }
 
@@ -366,8 +421,11 @@ function renderBriefingCards(channels) {
          </span>`;
 
     return `
-      <div class="glass-panel spotlight-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between cursor-pointer group tactical-bracket"
-           onclick="openReaderByChannelId('${ch.id}')"
+      <article class="glass-panel spotlight-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between cursor-pointer group tactical-bracket"
+           data-channel-id="${escapeHtml(ch.id)}"
+           tabindex="0"
+           role="button"
+           aria-label="開啟「${escapeHtml(ch.name)}」作戰閱覽"
            style="border-top: 3px solid ${ch.accent_color};">
         
         <!-- Card Top Section -->
@@ -376,31 +434,31 @@ function renderBriefingCards(channels) {
           <div class="flex items-center justify-between gap-2 mb-3.5">
             <div class="flex items-center space-x-2">
               <span class="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-950 border border-slate-700 text-slate-300 shadow-inner">
-                ${ch.badge}
+                ${escapeHtml(ch.badge)}
               </span>
-              <span class="text-xs text-slate-400 font-mono tracking-wide">${ch.category_name}</span>
+              <span class="text-xs text-slate-400 font-mono tracking-wide">${escapeHtml(ch.category_name)}</span>
             </div>
             <div>${statusBadge}</div>
           </div>
 
           <!-- Channel Name & Title -->
-          <h3 class="text-base font-extrabold text-slate-100 group-hover:text-cyan-300 transition-colors flex items-center gap-2.5">
-            <div class="p-1.5 rounded-lg bg-slate-900/90 border border-slate-800 text-cyan-400 shadow-sm group-hover:border-cyan-400/50 group-hover:shadow-cyan-400/20 transition-all flex-shrink-0">
-              <i data-lucide="${ch.icon}" class="w-4 h-4"></i>
-            </div>
-            <span class="truncate tracking-tight">${ch.name}</span>
-          </h3>
+          <h2 class="text-base font-extrabold text-slate-100 group-hover:text-cyan-300 transition-colors flex items-center gap-2.5">
+            <span class="p-1.5 rounded-lg bg-slate-900/90 border border-slate-800 text-cyan-400 shadow-sm group-hover:border-cyan-400/50 group-hover:shadow-cyan-400/20 transition-all flex-shrink-0">
+              <i data-lucide="${escapeHtml(ch.icon)}" aria-hidden="true" class="w-4 h-4"></i>
+            </span>
+            <span class="truncate tracking-tight">${escapeHtml(ch.name)}</span>
+          </h2>
 
           <div class="text-xs text-slate-400 font-mono mt-1.5 mb-3.5 flex items-center gap-2 truncate">
-            <span class="text-cyan-400/80 font-bold">${latest ? latest.date : '尚未生成'}</span>
-            <span class="text-slate-600">·</span>
-            <span class="truncate text-slate-300">${latest ? latest.title : '暫無報告'}</span>
+            <span class="text-cyan-400/80 font-bold">${latest ? escapeHtml(latest.date) : '尚未生成'}</span>
+            <span class="text-slate-600" aria-hidden="true">·</span>
+            <span class="truncate text-slate-300">${latest ? escapeHtml(latest.title) : '暫無報告'}</span>
           </div>
 
           <!-- 30-Second Summary Bullets (精簡摘要) -->
           <div class="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/80 mb-4 min-h-[105px] shadow-inner">
             <div class="text-[11px] font-mono text-cyan-400/90 mb-2 flex items-center gap-1.5 font-bold">
-              <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i> 30 秒作戰精華速覽:
+              <i data-lucide="zap" aria-hidden="true" class="w-3.5 h-3.5 text-amber-400"></i> 30 秒作戰精華速覽:
             </div>
             <ul class="text-xs text-slate-300 space-y-2">
               ${formattedBullets || '<li class="text-slate-500 text-[11px]">暫無條列精華，請點擊開啟全文。</li>'}
@@ -412,20 +470,20 @@ function renderBriefingCards(channels) {
         <div class="pt-3.5 border-t border-slate-800/70 flex items-center justify-between text-xs font-mono text-slate-400">
           <div class="flex items-center space-x-3">
             <span class="text-slate-300">${latest ? (latest.word_count).toLocaleString() + ' 字' : '0 字'}</span>
-            <span class="text-slate-600">·</span>
+            <span class="text-slate-600" aria-hidden="true">·</span>
             <span class="text-slate-400">~${latest ? latest.read_time_minutes : 0} 分鐘</span>
           </div>
           <span class="text-cyan-400 group-hover:text-cyan-300 group-hover:translate-x-1.5 transition-all flex items-center gap-1.5 font-bold font-mono">
-            作戰閱覽 <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            作戰閱覽 <i data-lucide="arrow-right" aria-hidden="true" class="w-3.5 h-3.5"></i>
           </span>
         </div>
 
-      </div>
+      </article>
     `;
   }).join('');
 
   initSpotlightEffect();
-  lucide.createIcons();
+  renderIcons();
 }
 
 // 游標聚光燈座標動態計算
@@ -463,29 +521,31 @@ function openReaderByChannelId(channelId) {
   // 更新 URL hash
   window.location.hash = ch.id;
   
-  // 填充歷史版本下拉選單
+  // 填充歷史版本下拉選單（使用 DocumentFragment + replaceChildren 避免反覆 innerHTML 重解析）
   const historySelect = document.getElementById('reader-history-select');
-  historySelect.innerHTML = `<option value="latest">今日最新刊 (${ch.latest.date})</option>`;
-  if (ch.history && ch.history.length > 0) {
-    ch.history.forEach(h => {
-      historySelect.innerHTML += `<option value="${h.date}">歷期: ${h.date} (${h.word_count.toLocaleString()} 字)</option>`;
-    });
-  }
-  historySelect.value = 'latest';
+  populateHistorySelect(historySelect, ch, 'latest');
 
   renderReaderContent(ch, activeEdition);
 
-  // 開啟 Centered Tactical Cinema Modal
+  // 開啟 Centered Tactical Cinema Modal (不破壞 body overflow，改以 inert + overscroll-behavior: contain 鎖定背景)
   const overlay = document.getElementById('reader-overlay');
   const panel = document.getElementById('reader-panel');
+  const mainWrapper = document.getElementById('main-content-wrapper');
+  const wasClosed = overlay.classList.contains('hidden');
+  if (wasClosed) {
+    lastFocusedBeforeReader = document.activeElement;
+  }
+  if (mainWrapper) mainWrapper.inert = true;
+
   overlay.classList.remove('hidden');
-  setTimeout(() => {
+  requestAnimationFrame(() => {
     overlay.classList.remove('opacity-0');
     panel.classList.remove('scale-95', 'opacity-0');
     panel.classList.add('scale-100', 'opacity-100');
-  }, 10);
-  
-  document.body.style.overflow = 'hidden';
+    if (wasClosed) {
+      document.getElementById('btn-close-reader')?.focus({ preventScroll: true });
+    }
+  });
 }
 
 // 輔助函式：轉換 Obsidian [[Wiki Links]] 為 Markdown 錨點超連結
@@ -531,12 +591,8 @@ function renderReaderContent(ch, edition) {
   document.getElementById('reader-word-count').textContent = `${edition.word_count.toLocaleString()} 字`;
   document.getElementById('reader-read-time').textContent = `預估 ~${Math.max(1, Math.round(edition.word_count / 450))} 分鐘`;
 
-  // 標籤
-  const tagsContainer = document.getElementById('reader-tags');
-  const tags = edition.tags || [];
-  tagsContainer.innerHTML = tags.map(t => 
-    `<span class="px-2.5 py-0.5 rounded-md bg-slate-900 border border-slate-800 text-[10px] text-slate-300 font-mono">#${t}</span>`
-  ).join('');
+  // 標籤（純 DOM 節點與 replaceChildren 防 XSS）
+  renderReaderTags(edition.tags || []);
 
   // 30 秒重點精華盒子
   const summaryBox = document.getElementById('reader-summary-box');
@@ -549,7 +605,7 @@ function renderReaderContent(ch, edition) {
       text = text.replace(/\[5★\]/g, '<span class="badge-5star">5★</span>');
       text = text.replace(/\[4★\]/g, '<span class="badge-4star">4★</span>');
       text = text.replace(/\[3★\]/g, '<span class="badge-3star">3★</span>');
-      return `<li class="flex items-start gap-2.5"><span class="text-amber-400 font-bold text-sm select-none">▸</span><span class="leading-relaxed">${text}</span></li>`;
+      return `<li class="flex items-start gap-2.5"><span class="text-amber-400 font-bold text-sm select-none" aria-hidden="true">▸</span><span class="leading-relaxed">${text}</span></li>`;
     }).join('');
   } else {
     summaryBox.classList.add('hidden');
@@ -568,6 +624,9 @@ function renderReaderContent(ch, edition) {
   
   safeSetHTML(contentEl, marked.parse(cleanMarkdown));
 
+  // 為可捲動程式碼區塊加上鍵盤焦點無障礙屬性 (html guide)
+  makeCodeBlocksAccessible(contentEl);
+
   // 綁定 Wiki Links 點擊下鑽事件
   bindWikiLinkHandlers(contentEl);
 
@@ -579,11 +638,13 @@ function renderReaderContent(ch, edition) {
 
   // 回到頂部重設進度
   const scrollContainer = document.getElementById('reader-scroll-container');
-  scrollContainer.scrollTop = 0;
+  const articleScroller = document.getElementById('reader-article-scroll');
+  if (scrollContainer) scrollContainer.scrollTop = 0;
+  if (articleScroller) articleScroller.scrollTop = 0;
   const bar = document.getElementById('reader-progress-bar');
   if (bar) bar.style.width = '0%';
   
-  lucide.createIcons();
+  renderIcons();
 }
 
 // 點擊 Wiki Link 下鑽開啟單篇詳細筆記 (Drill-down to Linked Note)
@@ -648,17 +709,16 @@ function renderLinkedDocView(doc, docKey) {
   document.getElementById('reader-word-count').textContent = `${(doc.word_count || 0).toLocaleString()} 字`;
   document.getElementById('reader-read-time').textContent = `預估 ~${doc.read_time_minutes || Math.max(1, Math.round((doc.word_count || 0) / 450))} 分鐘`;
 
-  // 標籤
-  const tagsContainer = document.getElementById('reader-tags');
-  const tags = doc.tags || [];
-  tagsContainer.innerHTML = tags.map(t => 
-    `<span class="px-2.5 py-0.5 rounded-md bg-slate-900 border border-slate-800 text-[10px] text-slate-300 font-mono">#${t}</span>`
-  ).join('');
+  // 標籤（純 DOM 節點與 replaceChildren 防 XSS）
+  renderReaderTags(doc.tags || []);
 
   // 歷期選單切換為單篇說明
   const historySelect = document.getElementById('reader-history-select');
   if (historySelect) {
-    historySelect.innerHTML = `<option value="linked">單篇專題詳報</option>`;
+    const opt = document.createElement('option');
+    opt.value = 'linked';
+    opt.textContent = '單篇專題詳報';
+    historySelect.replaceChildren(opt);
   }
 
   // 30 秒重點精華盒子
@@ -672,7 +732,7 @@ function renderLinkedDocView(doc, docKey) {
       text = text.replace(/\[5★\]/g, '<span class="badge-5star">5★</span>');
       text = text.replace(/\[4★\]/g, '<span class="badge-4star">4★</span>');
       text = text.replace(/\[3★\]/g, '<span class="badge-3star">3★</span>');
-      return `<li class="flex items-start gap-2.5"><span class="text-amber-400 font-bold text-sm select-none">▸</span><span class="leading-relaxed">${text}</span></li>`;
+      return `<li class="flex items-start gap-2.5"><span class="text-amber-400 font-bold text-sm select-none" aria-hidden="true">▸</span><span class="leading-relaxed">${text}</span></li>`;
     }).join('');
   } else {
     summaryBox.classList.add('hidden');
@@ -690,6 +750,9 @@ function renderLinkedDocView(doc, docKey) {
   
   safeSetHTML(contentEl, marked.parse(cleanMarkdown));
 
+  // 為可捲動程式碼區塊加上鍵盤焦點無障礙屬性
+  makeCodeBlocksAccessible(contentEl);
+
   // 綁定 Wiki Links 點擊下鑽事件
   bindWikiLinkHandlers(contentEl);
 
@@ -701,11 +764,13 @@ function renderLinkedDocView(doc, docKey) {
 
   // 滾動回頂部
   const scrollContainer = document.getElementById('reader-scroll-container');
+  const articleScroller = document.getElementById('reader-article-scroll');
   if (scrollContainer) scrollContainer.scrollTop = 0;
+  if (articleScroller) articleScroller.scrollTop = 0;
   const bar = document.getElementById('reader-progress-bar');
   if (bar) bar.style.width = '0%';
   
-  lucide.createIcons();
+  renderIcons();
 }
 
 // 麵包屑導航更新與返回
@@ -755,13 +820,10 @@ function navigateBackToParentBriefing() {
   // 恢復歷期選單
   const historySelect = document.getElementById('reader-history-select');
   if (historySelect && activeChannel) {
-    historySelect.innerHTML = `<option value="latest">今日最新刊 (${activeChannel.latest.date})</option>`;
-    if (activeChannel.history && activeChannel.history.length > 0) {
-      activeChannel.history.forEach(h => {
-        historySelect.innerHTML += `<option value="${h.date}">歷期: ${h.date} (${h.word_count.toLocaleString()} 字)</option>`;
-      });
-    }
-    historySelect.value = activeEdition ? activeEdition.date : 'latest';
+    const selected = activeEdition && activeChannel.latest && activeEdition.date === activeChannel.latest.date
+      ? 'latest'
+      : (activeEdition ? activeEdition.date : 'latest');
+    populateHistorySelect(historySelect, activeChannel, selected);
   }
 
   renderReaderContent(activeChannel, activeEdition);
@@ -775,20 +837,30 @@ function navigateBackToParentBriefing() {
   }
 }
 
-// 戰情 HUD Toast 提示訊息
+// 戰情 HUD Toast 提示訊息（使用固定 aria-live 區域與安全 DOM API）
 function showTacticalToast(message) {
-  let toast = document.getElementById('tactical-toast');
-  if (!toast) {
-    toast = document.createElement('div');
-    toast.id = 'tactical-toast';
-    toast.className = 'fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl bg-slate-900/95 border border-cyan-500/50 text-cyan-300 font-mono text-xs shadow-2xl shadow-cyan-950/60 transition-all duration-300 transform translate-y-12 opacity-0 flex items-center gap-2.5';
-    document.body.appendChild(toast);
-  }
-  toast.innerHTML = `<i data-lucide="info" class="w-4 h-4 text-cyan-400"></i> <span>${escapeHtml(message)}</span>`;
-  lucide.createIcons();
-  toast.classList.remove('translate-y-12', 'opacity-0');
+  const region = document.getElementById('toast-region');
+  if (!region) return;
+
+  const toast = document.createElement('div');
+  toast.className = 'pointer-events-auto px-4 py-3 rounded-xl bg-slate-900/95 border border-cyan-500/50 text-cyan-300 font-mono text-xs shadow-2xl shadow-cyan-950/60 transition-opacity duration-300 opacity-0 flex items-center gap-2.5';
+
+  const icon = document.createElement('i');
+  icon.setAttribute('data-lucide', 'info');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.className = 'w-4 h-4 text-cyan-400 flex-shrink-0';
+
+  const msgSpan = document.createElement('span');
+  msgSpan.textContent = message;
+
+  toast.replaceChildren(icon, msgSpan);
+  region.replaceChildren(toast);
+  renderIcons();
+
+  requestAnimationFrame(() => toast.classList.remove('opacity-0'));
   setTimeout(() => {
-    toast.classList.add('translate-y-12', 'opacity-0');
+    toast.classList.add('opacity-0');
+    setTimeout(() => toast.remove(), 300);
   }, 3500);
 }
 
@@ -828,6 +900,37 @@ function buildTableOfContents(contentEl) {
     };
     tocEl.appendChild(a);
   });
+
+  // 清除前一次 IntersectionObserver，並僅在瀏覽器不支援原生 scroll-target-group 時啟用降級監測
+  if (tocScrollObserver) {
+    tocScrollObserver.disconnect();
+    tocScrollObserver = null;
+  }
+
+  const supportsScrollTargetGroup = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('scroll-target-group: auto');
+  if (!supportsScrollTargetGroup && typeof IntersectionObserver !== 'undefined') {
+    const scrollRoot = document.getElementById('reader-article-scroll') || document.getElementById('reader-scroll-container');
+    tocScrollObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          const activeId = entry.target.id;
+          tocEl.querySelectorAll('a').forEach(link => {
+            const isActive = link.getAttribute('href') === `#${activeId}`;
+            link.classList.toggle('is-active', isActive);
+            link.setAttribute('aria-current', String(isActive));
+          });
+        }
+      });
+    }, { root: scrollRoot, rootMargin: '-10% 0px -75% 0px', threshold: 0 });
+    headers.forEach(h => tocScrollObserver.observe(h));
+  } else if (supportsScrollTargetGroup) {
+    requestAnimationFrame(() => {
+      const currentLink = tocEl.querySelector('a:target-current');
+      tocEl.querySelectorAll('a').forEach(link => {
+        link.setAttribute('aria-current', link === currentLink ? 'true' : 'false');
+      });
+    });
+  }
 }
 
 function closeReader() {
@@ -836,17 +939,28 @@ function closeReader() {
 
   const overlay = document.getElementById('reader-overlay');
   const panel = document.getElementById('reader-panel');
+  const mainWrapper = document.getElementById('main-content-wrapper');
+  const authModal = document.getElementById('auth-modal');
+
   overlay.classList.add('opacity-0');
   panel.classList.remove('scale-100', 'opacity-100');
   panel.classList.add('scale-95', 'opacity-0');
+
+  const isAuthLocked = authModal && !authModal.classList.contains('auth-hidden');
+  if (mainWrapper && !isAuthLocked) {
+    mainWrapper.inert = false;
+  }
   
   setTimeout(() => {
     overlay.classList.add('hidden');
-    document.body.style.overflow = '';
+    if (!isAuthLocked && lastFocusedBeforeReader && typeof lastFocusedBeforeReader.focus === 'function') {
+      lastFocusedBeforeReader.focus({ preventScroll: true });
+      lastFocusedBeforeReader = null;
+    }
   }, 250);
 
   // 清除 URL hash
-  history.replaceState(null, null, ' ');
+  history.replaceState(null, null, window.location.pathname + window.location.search);
 }
 
 function navigatePrevChannel() {
@@ -894,6 +1008,114 @@ function safeSetHTML(element, dirtyHtml) {
   } else {
     element.textContent = dirtyHtml;
   }
+}
+
+// 輔助函式：以 DocumentFragment + replaceChildren 填充歷期選單 (js guide)
+function populateHistorySelect(historySelect, channel, selectedVal = 'latest') {
+  if (!historySelect || !channel || !channel.latest) return;
+  const frag = document.createDocumentFragment();
+  const latestOpt = document.createElement('option');
+  latestOpt.value = 'latest';
+  latestOpt.textContent = `今日最新刊 (${channel.latest.date})`;
+  frag.appendChild(latestOpt);
+
+  if (channel.history && channel.history.length > 0) {
+    channel.history.forEach(h => {
+      const opt = document.createElement('option');
+      opt.value = h.date;
+      opt.textContent = `歷期: ${h.date} (${h.word_count.toLocaleString()} 字)`;
+      frag.appendChild(opt);
+    });
+  }
+  historySelect.replaceChildren(frag);
+  historySelect.value = selectedVal;
+}
+
+// 輔助函式：安全渲染閱覽器標籤 (避免未轉義 innerHTML)
+function renderReaderTags(tags) {
+  const tagsContainer = document.getElementById('reader-tags');
+  if (!tagsContainer) return;
+  const frag = document.createDocumentFragment();
+  tags.forEach(t => {
+    const span = document.createElement('span');
+    span.className = 'px-2.5 py-0.5 rounded-md bg-slate-900 border border-slate-800 text-[10px] text-slate-300 font-mono';
+    span.textContent = `#${t}`;
+    frag.appendChild(span);
+  });
+  tagsContainer.replaceChildren(frag);
+}
+
+// 輔助函式：讓可捲動程式碼區塊支援鍵盤導航 (html guide §2)
+function makeCodeBlocksAccessible(container) {
+  if (!container) return;
+  container.querySelectorAll('pre').forEach(pre => {
+    pre.setAttribute('tabindex', '0');
+    pre.setAttribute('role', 'region');
+    pre.setAttribute('aria-label', '程式碼區塊');
+  });
+}
+
+// 輔助函式：複製連結（符合 copy-button 規範，含降級方案與無障礙即時回饋）
+async function copyShareLink(button) {
+  if (!activeChannel || !button) return;
+  const url = `${window.location.origin}${window.location.pathname}#${activeChannel.id}`;
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(url);
+      ok = true;
+    } else {
+      ok = legacyCopy(url);
+    }
+  } catch {
+    ok = legacyCopy(url);
+  }
+  reportCopyFeedback(button, ok);
+}
+
+function legacyCopy(text) {
+  const previousFocus = document.activeElement;
+  const field = Object.assign(document.createElement('textarea'), { value: text });
+  field.setAttribute('readonly', '');
+  field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+  document.body.append(field);
+  field.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    previousFocus?.focus({ preventScroll: true });
+  }
+}
+
+function reportCopyFeedback(button, ok) {
+  const tip = document.getElementById('copy-link-tip');
+  clearTimeout(copyFeedbackTimers.get(button));
+  button.removeAttribute('data-copied');
+  button.removeAttribute('data-failed');
+
+  let message = ok ? '已複製連結' : '複製失敗';
+  if (message === lastCopyAnnouncement) message += '\u00A0';
+  lastCopyAnnouncement = message;
+
+  if (tip) tip.textContent = '';
+  void button.offsetWidth;
+  button.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+  swapButtonIcon(button, ok ? 'check' : 'x');
+  if (tip) {
+    requestAnimationFrame(() => {
+      tip.textContent = message;
+    });
+  }
+
+  copyFeedbackTimers.set(button, setTimeout(() => {
+    button.removeAttribute('data-copied');
+    button.removeAttribute('data-failed');
+    if (tip) tip.textContent = '';
+    swapButtonIcon(button, 'link');
+  }, 2000));
 }
 
 // ==================== TACTICAL AUTH & ACCESS CONTROL SYSTEM ====================
@@ -957,9 +1179,12 @@ function unlockTerminal(user) {
     authModal.classList.add('auth-hidden');
   }
 
-  // 移除主介面模糊效果
+  // 移除主介面模糊與 inert 鎖定
   if (mainWrapper) {
     mainWrapper.classList.remove('auth-locked');
+    const readerOverlay = document.getElementById('reader-overlay');
+    const readerOpen = readerOverlay && !readerOverlay.classList.contains('hidden');
+    mainWrapper.inert = Boolean(readerOpen);
   }
 
   // 顯示指揮官徽章與登出按鈕
@@ -982,7 +1207,7 @@ function unlockTerminal(user) {
     btnLogout.classList.remove('hidden');
   }
 
-  lucide.createIcons();
+  renderIcons();
 }
 
 // 鎖定終端
@@ -998,9 +1223,10 @@ function lockTerminal() {
     authModal.classList.remove('auth-hidden');
   }
 
-  // 模糊主畫面，阻止任何點擊與窺視
+  // 模糊主畫面並以原生 inert 阻止鍵盤與輔助科技穿透
   if (mainWrapper) {
     mainWrapper.classList.add('auth-locked');
+    mainWrapper.inert = true;
   }
 
   // 隱藏指揮官徽章與登出按鈕
@@ -1014,10 +1240,11 @@ function lockTerminal() {
 
   if (passcodeEl) {
     passcodeEl.value = '';
+    passcodeEl.focus({ preventScroll: true });
   }
 
   hideAuthAlert();
-  lucide.createIcons();
+  renderIcons();
 }
 
 // 顯示錯誤警報

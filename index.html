@@ -3,8 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>戰情指揮中心情報終端 | Hermes Agent Tactical Terminal</title>
+
+  <!-- Resource Hints & Web Fonts (避免 CSS @import 串行阻塞 CSSOM) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,700;1,400&family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap">
   
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -33,20 +39,23 @@
   <link rel="stylesheet" href="styles.css">
   
   <!-- Marked.js & DOMPurify (Subresource Integrity & Secure External Subresources) -->
-  <script src="https://cdn.jsdelivr.net/npm/marked@11.1.1/marked.min.js" integrity="sha384-zbcZAIxlvJtNE3Dp5nxLXdXtXyxwOdnILY1TDPVmKFhl4r4nSUG1r8bcFXGVa4Te" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js" integrity="sha384-cwS6YdhLI7XS60eoDiC+egV0qHp8zI+Cms46R0nbn8JrmoAzV9uFL60etMZhAnSu" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@11.1.1/marked.min.js" integrity="sha384-zbcZAIxlvJtNE3Dp5nxLXdXtXyxwOdnILY1TDPVmKFhl4r4nSUG1r8bcFXGVa4Te" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js" integrity="sha384-cwS6YdhLI7XS60eoDiC+egV0qHp8zI+Cms46R0nbn8JrmoAzV9uFL60etMZhAnSu" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
   <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@0.294.0/dist/umd/lucide.min.js" integrity="sha384-43WP8IQ+5H0ncT+LNM4dZnu+hPINYmeOuNMhTvHfszzXdFjBEji77gkq7TyjQl/U" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://unpkg.com/lucide@0.294.0/dist/umd/lucide.min.js" integrity="sha384-43WP8IQ+5H0ncT+LNM4dZnu+hPINYmeOuNMhTvHfszzXdFjBEji77gkq7TyjQl/U" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
   
   <!-- Google Identity Services (GIS) & Tactical Auth Module -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="auth.js"></script>
+  <script src="auth.js" defer></script>
 </head>
 
 <body class="bg-[#040711] text-slate-200 min-h-screen flex flex-col bg-tactical-grid selection:bg-cyan-500/30 selection:text-cyan-200">
 
+  <!-- Skip Navigation Link (WCAG 2.4.1) -->
+  <a href="#main-content" class="skip-link">跳至作戰情報主區</a>
+
   <!-- Ambient Light Auroras -->
-  <div class="bg-ambient-aurora"></div>
+  <div class="bg-ambient-aurora" aria-hidden="true"></div>
 
   <!-- Tactical Authentication Gate Modal (權限驗證對話框) -->
   <div id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#02040a]/90 backdrop-blur-2xl transition-all duration-300">
@@ -72,8 +81,8 @@
       </div>
 
       <!-- Auth Error / Warning Banner -->
-      <div id="auth-alert" class="hidden mb-4 p-3 rounded-xl bg-red-950/60 border border-red-500/50 text-red-300 text-xs font-mono flex items-center gap-2">
-        <i data-lucide="alert-triangle" class="w-4 h-4 text-red-400 flex-shrink-0"></i>
+      <div id="auth-alert" role="alert" aria-live="assertive" class="hidden mb-4 p-3 rounded-xl bg-red-950/60 border border-red-500/50 text-red-300 text-xs font-mono flex items-center gap-2">
+        <i data-lucide="alert-triangle" aria-hidden="true" class="w-4 h-4 text-red-400 flex-shrink-0"></i>
         <span id="auth-alert-msg">存取遭到拒絕</span>
       </div>
 
@@ -151,8 +160,8 @@
     </div>
   </div>
 
-  <!-- Page Main Content Wrapper (Blur & Pointer-events disabled when locked) -->
-  <div id="main-content-wrapper" class="transition-all duration-500">
+  <!-- Page Main Content Wrapper (Blur & inert when locked or modal active) -->
+  <div id="main-content-wrapper" class="flex-1 flex flex-col transition-all duration-500">
 
   <!-- ==================== TOP BAR / TACTICAL HUD ==================== -->
   <header class="sticky top-0 z-40 bg-[#070a13]/90 backdrop-blur-xl border-b border-cyan-500/30 shadow-2xl shadow-cyan-950/30">
@@ -186,7 +195,7 @@
           
           <!-- Telemetry Waveform -->
           <div class="flex items-center space-x-2.5">
-            <div class="telemetry-bars">
+            <div class="telemetry-bars" aria-hidden="true">
               <span></span><span></span><span></span><span></span><span></span>
             </div>
             <div class="flex flex-col">
@@ -195,22 +204,22 @@
             </div>
           </div>
 
-          <div class="h-6 w-px bg-slate-800"></div>
+          <div class="h-6 w-px bg-slate-800" aria-hidden="true"></div>
 
           <!-- Active Channels -->
           <div class="flex items-center space-x-2">
-            <i data-lucide="radio" class="w-4 h-4 text-cyan-400"></i>
+            <i data-lucide="radio" aria-hidden="true" class="w-4 h-4 text-cyan-400"></i>
             <div class="flex flex-col">
               <span class="text-[10px] text-slate-400 leading-none">全天候監控</span>
               <span class="text-cyan-400 font-bold leading-tight" id="channel-count-badge">26 檔情報流</span>
             </div>
           </div>
 
-          <div class="h-6 w-px bg-slate-800"></div>
+          <div class="h-6 w-px bg-slate-800" aria-hidden="true"></div>
 
           <!-- Cron Sync Schedule -->
           <div class="flex items-center space-x-2">
-            <i data-lucide="clock" class="w-4 h-4 text-amber-400"></i>
+            <i data-lucide="clock" aria-hidden="true" class="w-4 h-4 text-amber-400"></i>
             <div class="flex flex-col">
               <span class="text-[10px] text-slate-400 leading-none">自動同步排程</span>
               <span class="text-amber-400 font-bold leading-tight">每日 09:10</span>
@@ -228,18 +237,18 @@
           
           <!-- Commander Profile Badge (Shown when authenticated) -->
           <div id="commander-badge" class="hidden items-center gap-2 px-3 py-1.5 rounded-xl bg-cyan-950/60 border border-cyan-500/40 text-xs font-mono text-cyan-300 shadow-sm shadow-cyan-500/20">
-            <img id="commander-avatar" src="" alt="Avatar" class="w-5 h-5 rounded-full hidden border border-cyan-400">
-            <i id="commander-default-icon" data-lucide="user-check" class="w-4 h-4 text-cyan-400"></i>
+            <img id="commander-avatar" src="" alt="" class="w-5 h-5 rounded-full hidden border border-cyan-400">
+            <i id="commander-default-icon" data-lucide="user-check" aria-hidden="true" class="w-4 h-4 text-cyan-400"></i>
             <span id="commander-name" class="font-bold truncate max-w-[120px]">廖英男</span>
           </div>
 
-          <button id="btn-refresh" title="即時同步最新情報" class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-cyan-400 hover:text-cyan-300 text-slate-300 transition-all shadow-md hover:shadow-cyan-500/20 active:scale-95">
-            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          <button type="button" id="btn-refresh" title="即時同步最新情報" aria-label="即時同步最新情報" class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-cyan-400 hover:text-cyan-300 text-slate-300 transition-all shadow-md hover:shadow-cyan-500/20 active:scale-95">
+            <i data-lucide="refresh-cw" aria-hidden="true" class="w-4 h-4"></i>
           </button>
 
           <!-- Logout Button (Shown when authenticated) -->
-          <button id="btn-logout" title="鎖定戰情終端 / 登出" class="hidden p-2.5 rounded-xl bg-red-950/40 border border-red-900/60 hover:border-red-400 hover:text-red-300 text-slate-400 transition-all shadow-md hover:shadow-red-500/20 active:scale-95">
-            <i data-lucide="log-out" class="w-4 h-4"></i>
+          <button type="button" id="btn-logout" title="鎖定戰情終端 / 登出" aria-label="鎖定戰情終端並登出" class="hidden p-2.5 rounded-xl bg-red-950/40 border border-red-900/60 hover:border-red-400 hover:text-red-300 text-slate-400 transition-all shadow-md hover:shadow-red-500/20 active:scale-95">
+            <i data-lucide="log-out" aria-hidden="true" class="w-4 h-4"></i>
           </button>
         </div>
 
@@ -248,27 +257,27 @@
   </header>
 
   <!-- ==================== CONTROL CONSOLE & FILTERS ==================== -->
-  <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-3 w-full">
+  <search aria-label="情報篩選與搜尋" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-3 w-full">
     <div class="glass-panel rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row gap-4 justify-between items-stretch md:items-center tactical-bracket">
       
       <!-- Category Filter Pills -->
-      <div class="flex flex-wrap items-center gap-2 overflow-x-auto pb-1 md:pb-0" id="category-filters">
-        <button data-cat="all" class="filter-btn active px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-cyan-500/20 text-cyan-300 border border-cyan-500/50 shadow-sm shadow-cyan-500/20">
+      <div class="flex flex-wrap items-center gap-2 overflow-x-auto pb-1 md:pb-0" id="category-filters" role="group" aria-label="情報分類篩選">
+        <button type="button" data-cat="all" aria-pressed="true" class="filter-btn active px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-cyan-500/20 text-cyan-300 border border-cyan-500/50 shadow-sm shadow-cyan-500/20">
           全部情報 (26)
         </button>
-        <button data-cat="ai" class="filter-btn px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700">
+        <button type="button" data-cat="ai" aria-pressed="false" class="filter-btn px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700">
           AI 與前沿 (8)
         </button>
-        <button data-cat="business" class="filter-btn px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700">
+        <button type="button" data-cat="business" aria-pressed="false" class="filter-btn px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700">
           實業營運 (6)
         </button>
-        <button data-cat="finance" class="filter-btn px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700">
+        <button type="button" data-cat="finance" aria-pressed="false" class="filter-btn px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700">
           金融與投資 (5)
         </button>
-        <button data-cat="tech" class="filter-btn px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700">
+        <button type="button" data-cat="tech" aria-pressed="false" class="filter-btn px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700">
           前瞻硬體 (4)
         </button>
-        <button data-cat="macro" class="filter-btn px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700">
+        <button type="button" data-cat="macro" aria-pressed="false" class="filter-btn px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700">
           總經與生態 (3)
         </button>
       </div>
@@ -276,33 +285,34 @@
       <!-- Search & Type Toggle -->
       <div class="flex items-center gap-3">
         <!-- Type switch -->
-        <div class="flex rounded-lg bg-slate-950 p-1 border border-slate-800 text-xs font-medium">
-          <button id="type-all" class="type-btn px-3 py-1 rounded-md text-cyan-400 bg-slate-800 font-semibold shadow-inner">全型態</button>
-          <button id="type-daily" class="type-btn px-3 py-1 rounded-md text-slate-400 hover:text-slate-200">每日晨報</button>
-          <button id="type-weekly" class="type-btn px-3 py-1 rounded-md text-slate-400 hover:text-slate-200">產業週報</button>
+        <div class="flex rounded-lg bg-slate-950 p-1 border border-slate-800 text-xs font-medium" role="group" aria-label="情報週期篩選">
+          <button type="button" id="type-all" aria-pressed="true" class="type-btn px-3 py-1 rounded-md text-cyan-400 bg-slate-800 font-semibold shadow-inner">全型態</button>
+          <button type="button" id="type-daily" aria-pressed="false" class="type-btn px-3 py-1 rounded-md text-slate-400 hover:text-slate-200">每日晨報</button>
+          <button type="button" id="type-weekly" aria-pressed="false" class="type-btn px-3 py-1 rounded-md text-slate-400 hover:text-slate-200">產業週報</button>
         </div>
 
         <!-- Search Bar -->
         <div class="relative flex-1 md:w-64">
-          <i data-lucide="search" class="w-4 h-4 text-cyan-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
-          <input type="text" id="search-input" placeholder="搜尋情報關鍵字 / 標籤..." class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-slate-950/90 border border-slate-800 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-all font-mono">
+          <label for="search-input" class="visually-hidden">搜尋情報關鍵字或標籤</label>
+          <i data-lucide="search" aria-hidden="true" class="w-4 h-4 text-cyan-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input type="search" id="search-input" name="q" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" placeholder="搜尋情報關鍵字 / 標籤..." class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-slate-950/90 border border-slate-800 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-all font-mono">
         </div>
       </div>
 
     </div>
-  </section>
+  </search>
 
   <!-- ==================== MAIN CARDS GRID ==================== -->
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex-1 w-full">
+  <main id="main-content" tabindex="-1" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex-1 w-full">
     
     <!-- Sync Notice Banner -->
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between px-4 py-3 mb-6 rounded-xl bg-gradient-to-r from-cyan-950/40 via-slate-900/30 to-slate-900/10 border border-cyan-500/25 text-xs text-cyan-300 gap-2 shadow-sm">
       <div class="flex items-center space-x-2.5">
-        <i data-lucide="shield-check" class="w-4 h-4 text-cyan-400 flex-shrink-0"></i>
-        <span>作戰情報矩陣已同步完畢。點擊卡片即可滑出全功能深度閱覽器，支援全文大綱與歷史期數切換。</span>
+        <i data-lucide="shield-check" aria-hidden="true" class="w-4 h-4 text-cyan-400 flex-shrink-0"></i>
+        <span>作戰情報矩陣已同步完畢。點擊卡片即可開啟全功能深度閱覽器，支援全文大綱與歷史期數切換。</span>
       </div>
       <div class="font-mono text-slate-400 text-[11px] flex-shrink-0 flex items-center gap-1.5" id="last-sync-time">
-        <i data-lucide="satellite" class="w-3.5 h-3.5 text-emerald-400"></i> 最後同步時間: 載入中...
+        <i data-lucide="satellite" aria-hidden="true" class="w-3.5 h-3.5 text-emerald-400"></i> 最後同步時間: 載入中...
       </div>
     </div>
 
@@ -310,12 +320,28 @@
     <div id="briefings-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
       <!-- Cards dynamically injected via JavaScript -->
       <div class="col-span-full py-24 text-center text-slate-500 font-mono">
-        <i data-lucide="radar" class="w-10 h-10 animate-spin mx-auto text-cyan-400 mb-3"></i>
+        <i data-lucide="radar" aria-hidden="true" class="w-10 h-10 animate-spin mx-auto text-cyan-400 mb-3"></i>
         戰情情報矩陣連線與渲染中...
       </div>
     </div>
 
   </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="mt-auto border-t border-slate-800/80 bg-[#070a13]/90 py-6 text-center text-xs text-slate-500 font-mono">
+    <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="flex items-center space-x-2">
+        <span class="w-2 h-2 rounded-full bg-cyan-400 shadow-sm shadow-cyan-400" aria-hidden="true"></span>
+        <span>廖英男 INTJ 決策第二大腦 // 戰情指揮中心情報終端</span>
+      </div>
+      <div>
+        自動發布排程：每日 09:10 (Asia/Taipei) 由 HOME 端 Hermes Agent 自動推播
+      </div>
+    </div>
+  </footer>
+
+  </div>
+  <!-- End of main-content-wrapper -->
 
   <!-- ==================== IN-APP TERMINAL READER (CENTERED TACTICAL MODAL) ==================== -->
   <div id="reader-overlay" role="dialog" aria-modal="true" aria-labelledby="reader-title" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl hidden opacity-0 transition-opacity duration-300 flex items-center justify-center p-2 sm:p-4 md:p-6 lg:p-8">
@@ -323,15 +349,15 @@
     <div class="relative w-full max-w-6xl h-[92vh] bg-[#080c18]/95 backdrop-blur-2xl border border-cyan-500/40 rounded-2xl md:rounded-3xl shadow-2xl flex flex-col overflow-hidden transform scale-95 opacity-0 transition-all duration-300 ease-out tactical-bracket" id="reader-panel">
       
       <!-- Top Scanner Beam & Reading Progress Line -->
-      <div class="reader-scanner-beam"></div>
-      <div id="reader-progress-bar"></div>
+      <div class="reader-scanner-beam" aria-hidden="true"></div>
+      <div id="reader-progress-bar" aria-hidden="true"></div>
 
       <!-- Reader Header HUD -->
       <div class="p-4 sm:px-6 bg-slate-950/95 border-b border-slate-800 flex items-center justify-between">
         
         <div class="flex items-center space-x-3.5 overflow-hidden">
-          <button id="btn-close-reader" title="返回作戰看板 (ESC)" class="p-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-cyan-400 text-slate-300 hover:text-cyan-300 transition-all shadow-sm flex items-center gap-1.5 text-xs font-mono">
-            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          <button type="button" id="btn-close-reader" title="返回作戰看板 (ESC)" aria-label="返回作戰看板" class="p-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-cyan-400 text-slate-300 hover:text-cyan-300 transition-all shadow-sm flex items-center gap-1.5 text-xs font-mono">
+            <i data-lucide="arrow-left" aria-hidden="true" class="w-4 h-4"></i>
             <span class="hidden sm:inline">返回看板</span>
           </button>
           <div class="overflow-hidden">
@@ -354,40 +380,43 @@
           
           <!-- History Dropdown -->
           <div class="relative">
-            <select id="reader-history-select" class="text-xs bg-slate-900 border border-slate-700 text-cyan-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-cyan-400 font-mono">
+            <select id="reader-history-select" aria-label="切換歷期情報版本" class="text-xs bg-slate-900 border border-slate-700 text-cyan-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-cyan-400 font-mono">
               <option value="latest">今日最新</option>
             </select>
           </div>
 
           <!-- Font Size Adjuster -->
           <div class="hidden sm:flex items-center rounded-lg bg-slate-900 border border-slate-800 text-slate-300 font-mono text-xs overflow-hidden">
-            <button id="btn-font-dec" title="縮小字體" class="px-2 py-1.5 hover:text-cyan-300 hover:bg-slate-800 border-r border-slate-800">A-</button>
-            <button id="btn-font-inc" title="放大字體" class="px-2 py-1.5 hover:text-cyan-300 hover:bg-slate-800">A+</button>
+            <button type="button" id="btn-font-dec" title="縮小字體" aria-label="縮小閱讀字體" class="px-2 py-1.5 hover:text-cyan-300 hover:bg-slate-800 border-r border-slate-800">A-</button>
+            <button type="button" id="btn-font-inc" title="放大字體" aria-label="放大閱讀字體" class="px-2 py-1.5 hover:text-cyan-300 hover:bg-slate-800">A+</button>
           </div>
 
           <!-- Fullscreen Toggle -->
-          <button id="btn-fullscreen" title="全螢幕切換" class="hidden sm:flex p-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-cyan-400 text-slate-300 hover:text-cyan-300 transition-colors">
-            <i data-lucide="maximize-2" class="w-4 h-4" id="fullscreen-icon"></i>
+          <button type="button" id="btn-fullscreen" title="全螢幕切換" aria-label="切換閱覽器全螢幕模式" aria-pressed="false" class="hidden sm:flex p-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-cyan-400 text-slate-300 hover:text-cyan-300 transition-colors">
+            <i data-lucide="maximize-2" aria-hidden="true" class="w-4 h-4" id="fullscreen-icon"></i>
           </button>
 
           <!-- Prev/Next buttons -->
           <div class="flex items-center rounded-lg bg-slate-900 border border-slate-800 text-slate-300 overflow-hidden">
-            <button id="btn-prev-channel" title="上一篇情報 (←)" class="p-1.5 hover:text-cyan-300 hover:bg-slate-800 border-r border-slate-800">
-              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            <button type="button" id="btn-prev-channel" title="上一篇情報 (←)" aria-label="切換至上一篇情報" class="p-1.5 hover:text-cyan-300 hover:bg-slate-800 border-r border-slate-800">
+              <i data-lucide="chevron-left" aria-hidden="true" class="w-4 h-4"></i>
             </button>
-            <button id="btn-next-channel" title="下一篇情報 (→)" class="p-1.5 hover:text-cyan-300 hover:bg-slate-800">
-              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            <button type="button" id="btn-next-channel" title="下一篇情報 (→)" aria-label="切換至下一篇情報" class="p-1.5 hover:text-cyan-300 hover:bg-slate-800">
+              <i data-lucide="chevron-right" aria-hidden="true" class="w-4 h-4"></i>
             </button>
           </div>
 
-          <!-- Copy Link -->
-          <button id="btn-copy-link" title="複製此情報網址" class="p-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-cyan-400 text-slate-300 hover:text-cyan-300 transition-colors">
-            <i data-lucide="link" class="w-4 h-4"></i>
-          </button>
+          <!-- Copy Link (Modern Copy Button + Accessible Live Region) -->
+          <span class="copy-control relative inline-flex items-center">
+            <button type="button" id="btn-copy-link" title="複製此情報網址" aria-label="複製此情報專屬連結" class="copy-button p-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-cyan-400 text-slate-300 hover:text-cyan-300 transition-colors">
+              <i data-lucide="link" aria-hidden="true" class="w-4 h-4" id="copy-link-icon"></i>
+            </button>
+            <span id="copy-link-tip" class="copy-tip" role="status"></span>
+          </span>
 
           <!-- Close button -->
-          <button id="btn-close-x" class="p-2 rounded-lg bg-slate-900 border border-slate-800 hover:bg-red-950 hover:border-red-500 hover:text-red-400 text-slate-400 transition-colors">
-            <i data-lucide="x" class="w-5 h-5"></i>
+          <button type="button" id="btn-close-x" title="關閉閱覽器 (ESC)" aria-label="關閉閱覽器" class="p-2 rounded-lg bg-slate-900 border border-slate-800 hover:bg-red-950 hover:border-red-500 hover:text-red-400 text-slate-400 transition-colors">
+            <i data-lucide="x" aria-hidden="true" class="w-5 h-5"></i>
           </button>
 
         </div>
@@ -398,15 +427,15 @@
       <div class="px-6 py-2.5 bg-black/40 border-b border-slate-800/80 flex flex-wrap items-center justify-between text-xs text-slate-400 font-mono gap-2">
         <div class="flex items-center space-x-4">
           <span class="flex items-center gap-1.5">
-            <i data-lucide="calendar" class="w-3.5 h-3.5 text-cyan-400"></i>
+            <i data-lucide="calendar" aria-hidden="true" class="w-3.5 h-3.5 text-cyan-400"></i>
             <span id="reader-date">2026-09-15</span>
           </span>
           <span class="flex items-center gap-1.5">
-            <i data-lucide="file-text" class="w-3.5 h-3.5 text-amber-400"></i>
+            <i data-lucide="file-text" aria-hidden="true" class="w-3.5 h-3.5 text-amber-400"></i>
             <span id="reader-word-count">26,900 字</span>
           </span>
           <span class="flex items-center gap-1.5">
-            <i data-lucide="clock" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <i data-lucide="clock" aria-hidden="true" class="w-3.5 h-3.5 text-emerald-400"></i>
             <span id="reader-read-time">預估 ~60 分鐘</span>
           </span>
         </div>
@@ -421,21 +450,21 @@
         <!-- Left: Quick TOC Outline (Desktop only) -->
         <aside class="hidden md:block w-64 xl:w-72 p-5 overflow-y-auto bg-slate-950/40 text-xs text-slate-400 sticky top-0 border-r border-slate-800/60">
           <div class="font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-1.5 font-mono">
-            <i data-lucide="compass" class="w-4 h-4 text-cyan-400"></i> 戰情章節導航
+            <i data-lucide="compass" aria-hidden="true" class="w-4 h-4 text-cyan-400"></i> 戰情章節導航
           </div>
-          <nav id="reader-toc" class="space-y-1.5">
+          <nav id="reader-toc" aria-label="戰情章節導航" class="space-y-1.5">
             <!-- TOC links injected here -->
           </nav>
         </aside>
 
         <!-- Right: Centered Rendered Markdown Content -->
-        <article class="flex-1 p-6 sm:p-10 xl:p-12 overflow-y-auto bg-slate-900/10">
+        <article id="reader-article-scroll" tabindex="0" aria-label="情報全文內容" class="flex-1 p-6 sm:p-10 xl:p-12 overflow-y-auto bg-slate-900/10">
           <div class="max-w-3xl mx-auto">
             
             <!-- Summary Callout Block inside reader -->
             <div id="reader-summary-box" class="p-5 mb-8 rounded-2xl bg-gradient-to-br from-cyan-950/30 to-slate-900/60 border border-cyan-500/35 shadow-lg shadow-cyan-950/20 tactical-bracket">
               <div class="flex items-center gap-2 text-cyan-300 font-extrabold text-sm mb-3 font-mono">
-                <i data-lucide="zap" class="w-4 h-4 text-amber-400"></i> ⏱️ 30 秒作戰精華速讀 (TL;DR)
+                <i data-lucide="zap" aria-hidden="true" class="w-4 h-4 text-amber-400"></i> ⏱️ 30 秒作戰精華速讀 (TL;DR)
               </div>
               <ul id="reader-summary-list" class="space-y-2.5 text-xs sm:text-sm text-slate-200">
                 <!-- Summary bullets -->
@@ -462,24 +491,11 @@
 
   </div>
 
-  </div>
-  <!-- End of main-content-wrapper -->
-
-  <!-- ==================== FOOTER ==================== -->
-  <footer class="mt-auto border-t border-slate-800/80 bg-[#070a13]/90 py-6 text-center text-xs text-slate-500 font-mono">
-    <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-      <div class="flex items-center space-x-2">
-        <span class="w-2 h-2 rounded-full bg-cyan-400 shadow-sm shadow-cyan-400"></span>
-        <span>廖英男 INTJ 決策第二大腦 // 戰情指揮中心情報終端</span>
-      </div>
-      <div>
-        自動發布排程：每日 09:10 (Asia/Taipei) 由 HOME 端 Hermes Agent 自動推播
-      </div>
-    </div>
-  </footer>
+  <!-- Accessible Non-blocking Toast Region -->
+  <div id="toast-region" role="region" aria-label="系統通知" aria-live="polite" aria-atomic="true" class="fixed bottom-6 right-6 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- Application Logic -->
-  <script src="app.js"></script>
+  <script src="app.js" defer></script>
 
 </body>
 </html>

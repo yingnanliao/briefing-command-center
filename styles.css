@@ -1,9 +1,12 @@
 /* ==========================================================================
    Tactical Operations Command Center Terminal Styles (高階戰情渲染系統)
+   Aligned with Google Modern Web Guidance 1.0
    ========================================================================== */
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,700;1,400&family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap');
 
 :root {
+  color-scheme: dark;
+  accent-color: #00f0ff;
+  scrollbar-gutter: stable;
   --bg-primary: #040711;
   --bg-card: rgba(10, 15, 29, 0.75);
   --border-cyan: rgba(0, 240, 255, 0.22);
@@ -12,6 +15,11 @@
   --accent-amber: #f59e0b;
   --accent-emerald: #10b981;
   --accent-purple: #a855f7;
+  /* WCAG 1.4.11: #38bdf8 on #070a13 provides >9:1 contrast ratio */
+  --scrollbar-thumb: #38bdf8;
+  --scrollbar-track: #070a13;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
 }
 
 body {
@@ -29,10 +37,53 @@ body {
   font-family: 'JetBrains Mono', monospace;
 }
 
-/* 標題強化：清晰銳利、無橫紋干擾 */
+/* 無障礙視覺隱藏工具與 Skip Link (accessibility guide) */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 100;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  background: #020617;
+  color: #00f0ff;
+  border: 2px solid #00f0ff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  transform: translateY(-200%);
+  transition: transform 0.15s ease;
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* 鍵盤焦點指示器 (WCAG 2.4.7 / 1.4.11) */
+:where(button, a, input, select, [tabindex="0"]):focus-visible {
+  outline: 2px solid #00f0ff;
+  outline-offset: 2px;
+}
+
+/* 標題強化：清晰銳利 + 平衡斷行 (improve-text-layout-and-legibility) */
 h1, h2, h3, h4, h5, h6 {
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  text-wrap: balance;
 }
 
 /* ==================== AMBIENT LIGHT & CYBER MATRIX ==================== */
@@ -55,7 +106,6 @@ h1, h2, h3, h4, h5, h6 {
   background: radial-gradient(circle, rgba(0, 240, 255, 0.08) 0%, rgba(0, 240, 255, 0) 70%);
   border-radius: 50%;
   filter: blur(80px);
-  animation: float-aurora 25s ease-in-out infinite alternate;
 }
 
 .bg-ambient-aurora::after {
@@ -68,7 +118,15 @@ h1, h2, h3, h4, h5, h6 {
   background: radial-gradient(circle, rgba(99, 102, 241, 0.09) 0%, rgba(99, 102, 241, 0) 70%);
   border-radius: 50%;
   filter: blur(100px);
-  animation: float-aurora-2 30s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bg-ambient-aurora::before {
+    animation: float-aurora 25s ease-in-out infinite alternate;
+  }
+  .bg-ambient-aurora::after {
+    animation: float-aurora-2 30s ease-in-out infinite alternate;
+  }
 }
 
 @keyframes float-aurora {
@@ -114,6 +172,12 @@ h1, h2, h3, h4, h5, h6 {
 .spotlight-card {
   position: relative;
   overflow: hidden;
+}
+
+/* 僅對首屏以下卡片啟用延遲渲染 (defer-rendering-heavy-content) */
+#briefings-grid > .spotlight-card:nth-child(n + 7) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 340px;
 }
 
 .spotlight-card::before {
@@ -202,7 +266,6 @@ h1, h2, h3, h4, h5, h6 {
   width: 2px;
   background-color: #00f0ff;
   border-radius: 1px;
-  animation: wave-bar 1.2s ease-in-out infinite alternate;
 }
 
 .telemetry-bars span:nth-child(1) { height: 35%; animation-delay: 0.1s; }
@@ -223,10 +286,6 @@ h1, h2, h3, h4, h5, h6 {
   100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
 }
 
-.radar-live {
-  animation: radar-pulse 2.2s infinite;
-}
-
 /* ==================== SHIMMER STAR BADGES ==================== */
 /* 五星情報奢華發光徽章 [5★] */
 .badge-5star {
@@ -241,7 +300,18 @@ h1, h2, h3, h4, h5, h6 {
   padding: 1px 6px;
   border-radius: 4px;
   font-family: 'JetBrains Mono', monospace;
-  animation: star-glow 3s infinite alternate;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .telemetry-bars span {
+    animation: wave-bar 1.2s ease-in-out infinite alternate;
+  }
+  .radar-live {
+    animation: radar-pulse 2.2s infinite;
+  }
+  .badge-5star {
+    animation: star-glow 3s infinite alternate;
+  }
 }
 
 @keyframes star-glow {
@@ -279,25 +349,46 @@ h1, h2, h3, h4, h5, h6 {
 
 /* ==================== TERMINAL READER ENHANCEMENTS ==================== */
 /* ==================== CENTERED TACTICAL CINEMA MODAL ==================== */
-/* 頂部全息掃描光束 (Cyber Beam Effect) */
+/* 阻止 Modal 滾動連鎖穿透底層頁面 (prevent-page-scroll-under-modal-dialog) */
+#reader-overlay,
+#auth-modal {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+#reader-panel,
+#reader-scroll-container,
+#reader-scroll-container aside,
+#reader-scroll-container article {
+  overscroll-behavior: contain;
+}
+
+/* 頂部全息掃描光束 (GPU Composited Transform + Reduced Motion Opt-in) */
 .reader-scanner-beam {
   position: absolute;
   top: 0;
-  left: -100%;
+  left: 0;
   width: 60%;
   height: 2px;
   background: linear-gradient(90deg, transparent, #00f0ff, #ffffff, #00f0ff, transparent);
   box-shadow: 0 0 14px #00f0ff;
-  animation: scan-beam 4.5s ease-in-out infinite;
+  transform: translateX(-110%);
+  opacity: 0;
   pointer-events: none;
   z-index: 60;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .reader-scanner-beam {
+    animation: scan-beam 4.5s ease-in-out infinite;
+  }
+}
+
 @keyframes scan-beam {
-  0% { left: -60%; opacity: 0; }
+  0% { transform: translateX(-110%); opacity: 0; }
   15% { opacity: 1; }
   85% { opacity: 1; }
-  100% { left: 140%; opacity: 0; }
+  100% { transform: translateX(270%); opacity: 0; }
 }
 
 /* 頂部閱覽進度條 */
@@ -328,13 +419,16 @@ h1, h2, h3, h4, h5, h6 {
   border: none !important;
 }
 
-/* TOC 實時滾動高亮 */
-.toc-link {
-  transition: all 0.2s ease;
+/* TOC 實時滾動高亮 (scrollspy guide: 原生 scroll-target-group + :where() 容錯回退) */
+#reader-toc {
+  scroll-target-group: auto;
 }
 
-.toc-link.is-active,
-.toc-link[aria-current="true"] {
+.toc-link {
+  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.toc-link:where(:target-current, .is-active, [aria-current="true"]) {
   color: #00f0ff !important;
   font-weight: 700 !important;
   background: rgba(0, 240, 255, 0.1);
@@ -344,21 +438,68 @@ h1, h2, h3, h4, h5, h6 {
   box-shadow: inset 4px 0 8px -2px rgba(0, 240, 255, 0.2);
 }
 
-/* Custom Scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Custom Scrollbars: Legacy WebKit Fallback strictly gated (customize-scrollbar-color-and-thickness) */
+@supports not (scrollbar-color: auto) {
+  :root,
+  #reader-scroll-container,
+  #reader-scroll-container aside,
+  #reader-scroll-container article {
+    scrollbar-width: auto;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--accent-cyan);
+  }
 }
-::-webkit-scrollbar-track {
-  background: #070a13;
+
+/* Copy Link Feedback Bubble (copy-button: keep in a11y tree via opacity, not display:none) */
+.copy-tip {
+  position: absolute;
+  inset-block-start: calc(100% + 0.4rem);
+  inset-inline-end: 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  background: #020617;
+  border: 1px solid rgba(0, 240, 255, 0.5);
+  color: #38bdf8;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 70;
 }
-::-webkit-scrollbar-thumb {
-  background: #1e293b;
-  border-radius: 3px;
+
+.copy-button[data-copied] {
+  border-color: #10b981;
+  color: #34d399;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #00f0ff;
-  box-shadow: 0 0 6px #00f0ff;
+
+.copy-button[data-failed] {
+  border-color: #ef4444;
+  color: #f87171;
+}
+
+.copy-button[data-copied] + .copy-tip,
+.copy-button[data-failed] + .copy-tip {
+  opacity: 1;
+}
+
+.copy-button[data-failed] + .copy-tip {
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #fca5a5;
 }
 
 /* ==================== MARKDOWN TYPOGRAPHY ==================== */
@@ -564,9 +705,18 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .markdown-body a.wiki-link::before {
+  /* Fallback for browsers without `/` alt text syntax (accessible-generated-content) */
   content: '📄';
+  content: '📄' / "";
   font-size: 0.85em;
   opacity: 0.8;
+}
+
+/* 內文段落防孤字優化 (improve-text-layout-and-legibility) */
+.markdown-body p,
+.markdown-body blockquote,
+.markdown-body li {
+  text-wrap: pretty;
 }
 
 /* Breadcrumb Navigation for Drill-Down Notes */
@@ -585,6 +735,24 @@ h1, h2, h3, h4, h5, h6 {
 #reader-breadcrumb button:hover {
   color: #00f0ff;
   text-shadow: 0 0 8px rgba(0, 240, 255, 0.5);
+}
+
+/* Forced Colors / Windows High Contrast Mode 支援 (color guide) */
+@media (forced-colors: active) {
+  .glass-panel,
+  #reader-panel,
+  .copy-tip {
+    border: 1px solid CanvasText;
+  }
+
+  .toc-link[aria-current="true"] {
+    outline: 2px solid Highlight;
+    border-left: 3px solid Highlight;
+  }
+
+  :where(button, a, input, select, [tabindex="0"]):focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
 
 
